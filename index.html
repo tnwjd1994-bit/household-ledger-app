@@ -3,6 +3,9 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+<meta http-equiv="Pragma" content="no-cache">
+<meta http-equiv="Expires" content="0">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
@@ -131,6 +134,7 @@ var LS = {
   set: function (k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} },
   del: function (k) { try { localStorage.removeItem(k); } catch (e) {} }
 };
+var CACHE_VERSION = 2;
 var NOW = new Date();
 var TODAY = ymd(NOW);
 var S = {
@@ -320,7 +324,7 @@ function load(silent) {
   return api('load').then(function (j) {
     if (pendingN > 0) { S.loading = false; scheduleSync(); return; }   // 아직 보내는 중인 저장이 있으면 덮어쓰지 않음
     S.data = j.data; S.syncedAt = j.time || ''; S.error = ''; S.loading = false;
-    if (!S.demo) LS.set('gb.cache', { data: j.data, time: S.syncedAt });
+    if (!S.demo) LS.set('gb.cache', { version: CACHE_VERSION, data: j.data, time: S.syncedAt });
     render(true);
   }).catch(function (e) {
     S.loading = false; S.error = e.message || String(e); render(true);
@@ -333,7 +337,7 @@ function commit(action, payload, msg) {
   if (action === 'saveRow' && ID_PREFIX[payload.table] && !payload.row.id && !payload.match) payload.row.id = ID_PREFIX[payload.table] + Date.now().toString(36) + Math.floor(Math.random() * 90 + 10);
   if (action === 'addTx' && payload.tx && !payload.tx.id) { var w = String(payload.tx['거래일시'] || ''); payload.tx.id = 't' + w.replace(/\D/g, '') + Math.floor(Math.random() * 9000 + 1000); }
   var res = demoApi(action, JSON.parse(JSON.stringify(payload)));
-  if (!S.demo) LS.set('gb.cache', { data: S.data, time: S.syncedAt });
+  if (!S.demo) LS.set('gb.cache', { version: CACHE_VERSION, data: S.data, time: S.syncedAt });
   if (msg) toast(msg + (res && res.applied ? ' · 같은 가맹점 ' + res.applied + '건도 함께 분류했어요' : ''));
   if (S.demo) return res;
   pendingN++;
@@ -1748,7 +1752,7 @@ var ACT = {
   tab: function (v) { S.tab = v; S.sheet = null; S.page = null; S.setPage = null; S.pickerOpen = false; window.scrollTo(0, 0); render(); },
   reload: function () { NOW = new Date(); TODAY = ymd(NOW); load(); },
   demo: function () { S.demo = true; S.data = demoData(); render(); },
-  exitDemo: function () { S.demo = false; S.data = null; if (S.conf) { var c = LS.get('gb.cache', null); if (c) { S.data = c.data; S.syncedAt = c.time; } load(); } else render(); },
+  exitDemo: function () { S.demo = false; S.data = null; if (S.conf) { var c = LS.get('gb.cache', null); if (c && c.version === CACHE_VERSION) { S.data = c.data; S.syncedAt = c.time; } load(); } else render(); },
   saveConnect: connect,
   openConnect: function () { S.sheet = { kind: 'connect' }; renderSheet(); },
   disconnect: function () { if (!confirm('이 휴대폰에서 연결 정보를 지울까요? 시트의 데이터는 그대로예요.')) return; LS.del('gb.conf'); LS.del('gb.cache'); S.conf = null; S.data = null; render(); },
@@ -2159,7 +2163,8 @@ document.addEventListener('visibilitychange', function () {
 (function start() {
   if (S.conf) {
     var c = LS.get('gb.cache', null);
-    if (c) { S.data = c.data; S.syncedAt = c.time; }
+    if (c && c.version === CACHE_VERSION) { S.data = c.data; S.syncedAt = c.time; }
+    else LS.del('gb.cache');
     render(); load(true);
   } else render();
 })();
